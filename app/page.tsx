@@ -1,33 +1,90 @@
 "use client";
 import { useState } from "react";
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
 
 export default function Home() {
   const [url, setUrl] = useState("");
+  const [competitorUrl, setCompetitorUrl] = useState("");
+  const [showCompetitorInput, setShowCompetitorInput] = useState(false);
   const [result, setResult] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [unlocked, setUnlocked] = useState(false);
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [history, setHistory] = useState<any[]>([]);
 
   async function handleAnalyze() {
     if (!url) return;
     setLoading(true);
     setError("");
     setResult(null);
+    setUnlocked(false);
+    setHistory([]);
     try {
       const res = await fetch("/api/analyze", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({
+          url,
+          competitorUrl: showCompetitorInput && competitorUrl ? competitorUrl : undefined,
+        }),
       });
       const data = await res.json();
       if (data.error) {
         setError(data.error);
       } else {
         setResult(data);
+        fetchHistory(url);
       }
     } catch (err) {
       setError("কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন।");
     }
     setLoading(false);
+  }
+
+  async function fetchHistory(scannedUrl: string) {
+    try {
+      const res = await fetch(`/api/history?url=${encodeURIComponent(scannedUrl)}`);
+      const data = await res.json();
+      if (data.history) {
+        const formatted = data.history.map((h: any, i: number) => ({
+          name: new Date(h.created_at).toLocaleDateString("bn-BD", {
+            day: "numeric",
+            month: "short",
+          }),
+          score: h.score,
+        }));
+        setHistory(formatted);
+      }
+    } catch (err) {
+      console.error("History fetch failed", err);
+    }
+  }
+
+  function handleCopy(key: string, code: string) {
+    navigator.clipboard.writeText(code);
+    setCopiedKey(key);
+    setTimeout(() => setCopiedKey(null), 2000);
+  }
+
+  function getScoreColor(score: number) {
+    if (score >= 70) return "text-green-600";
+    if (score >= 40) return "text-yellow-600";
+    return "text-red-600";
+  }
+
+  function getScoreBg(score: number) {
+    if (score >= 70) return "bg-green-50 border-green-200";
+    if (score >= 40) return "bg-yellow-50 border-yellow-200";
+    return "bg-red-50 border-red-200";
   }
 
   return (
@@ -53,24 +110,249 @@ export default function Home() {
         </button>
       </div>
 
+      {/* কম্পিটিটর টগল */}
+      <div className="mt-3">
+        {!showCompetitorInput ? (
+          <button
+            onClick={() => setShowCompetitorInput(true)}
+            className="text-sm text-blue-600 hover:underline"
+          >
+            ⚔️ প্রতিদ্বন্দ্বীর সাথে তুলনা করুন (ঐচ্ছিক)
+          </button>
+        ) : (
+          <div className="flex gap-2 items-center">
+            <input
+              className="border p-2 flex-1 rounded text-sm"
+              placeholder="https://competitor-website.com"
+              value={competitorUrl}
+              onChange={(e) => setCompetitorUrl(e.target.value)}
+            />
+            <button
+              onClick={() => {
+                setShowCompetitorInput(false);
+                setCompetitorUrl("");
+              }}
+              className="text-sm text-gray-500 hover:underline"
+            >
+              বাতিল
+            </button>
+          </div>
+        )}
+      </div>
+
       {error && <p className="text-red-600 mt-4">{error}</p>}
 
       {result && (
-        <div className="mt-6 border p-4 rounded">
-          <h2 className="text-xl font-semibold">
-            AEO Score: {result.finalScore}/100
-          </h2>
+        <div className="mt-6 space-y-4">
+          {/* কম্পিটিটর তুলনা - যদি থাকে */}
+          {result.competitor && (
+            <div className="border-2 border-purple-300 rounded-lg p-4 bg-purple-50">
+              <h3 className="font-semibold mb-3">⚔️ কম্পিটিটর তুলনা</h3>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="text-center">
+                  <p className="text-xs text-gray-500 mb-1 truncate">আপনার সাইট</p>
+                  <p className={`text-3xl font-bold ${getScoreColor(result.finalScore)}`}>
+                    {result.finalScore}
+                  </p>
+                </div>
+                <div className="text-center">
+                  <p className="text-xs text-gray-500 mb-1 truncate">প্রতিদ্বন্দ্বী</p>
+                  <p className={`text-3xl font-bold ${getScoreColor(result.competitor.finalScore)}`}>
+                    {result.competitor.finalScore}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 text-center text-sm">
+                {result.finalScore > result.competitor.finalScore ? (
+                  <p className="text-green-700 font-medium">
+                    🎉 আপনি এগিয়ে আছেন! ব্যবধান: {result.finalScore - result.competitor.finalScore} পয়েন্ট
+                  </p>
+                ) : result.finalScore < result.competitor.finalScore ? (
+                  <p className="text-red-700 font-medium">
+                    ⚠️ প্রতিদ্বন্দ্বী এগিয়ে আছে। ব্যবধান: {result.competitor.finalScore - result.finalScore} পয়েন্ট
+                  </p>
+                ) : (
+                  <p className="text-gray-700 font-medium">সমান স্কোর!</p>
+                )}
+              </div>
+            </div>
+          )}
 
-          <h3 className="mt-4 font-semibold">📋 সাজেশন:</h3>
-          <ul className="mt-2 list-disc pl-5 space-y-1">
+          {/* মূল স্কোর */}
+          <div className={`border rounded-lg p-6 text-center ${getScoreBg(result.finalScore)}`}>
+            <p className="text-sm text-gray-500 mb-1">
+              আপনার AEO স্কোর {result.pagesScanned > 1 ? `(${result.pagesScanned}টি পেজের গড়)` : ""}
+            </p>
+            <h2 className={`text-5xl font-bold ${getScoreColor(result.finalScore)}`}>
+              {result.finalScore}/100
+            </h2>
+          </div>
+
+          {/* মাল্টি-পেজ ব্রেকডাউন */}
+          {result.pageBreakdown && result.pageBreakdown.length > 1 && (
+            <div className="border rounded-lg p-4">
+              <h3 className="font-semibold mb-3">
+                📄 পেজ-ভিত্তিক স্কোর ({result.pageBreakdown.length}টি পেজ স্ক্যান করা হয়েছে)
+              </h3>
+              <div className="space-y-2">
+                {result.pageBreakdown.map((p: any, i: number) => (
+                  <div
+                    key={i}
+                    className="flex justify-between items-center border-b pb-2 text-sm"
+                  >
+                    <div className="flex-1 overflow-hidden">
+                      <p className="truncate font-medium">{p.title || "শিরোনাম পাওয়া যায়নি"}</p>
+                      <p className="truncate text-gray-400 text-xs">{p.url}</p>
+                    </div>
+                    <span className={`font-bold ml-3 ${getScoreColor(p.score)}`}>
+                      {p.score}/100
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* হিস্টোরি গ্রাফ */}
+          {history.length > 1 && (
+            <div className="border rounded-lg p-4">
+              <h3 className="font-semibold mb-3">📈 স্কোর ট্রেন্ড (সময়ের সাথে)</h3>
+              <ResponsiveContainer width="100%" height={200}>
+                <LineChart data={history}>
+                  <CartesianGrid strokeDasharray="3 3" />
+                  <XAxis dataKey="name" fontSize={12} />
+                  <YAxis domain={[0, 100]} fontSize={12} />
+                  <Tooltip />
+                  <Line
+                    type="monotone"
+                    dataKey="score"
+                    stroke="#2563eb"
+                    strokeWidth={2}
+                    dot={{ r: 4 }}
+                  />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+
+          {history.length === 1 && (
+            <div className="border rounded-lg p-4 bg-gray-50 text-center text-sm text-gray-600">
+              📈 এটা এই URL-এর প্রথম স্ক্যান। আবার কয়েকদিন পর স্ক্যান করলে এখানে ট্রেন্ড গ্রাফ দেখা যাবে।
+            </div>
+          )}
+
+          {/* ক্যাটাগরি ব্রেকডাউন */}
+          <div className="border rounded-lg p-4">
+            <h3 className="font-semibold mb-3">📊 বিভাগভিত্তিক স্কোর (হোমপেজ)</h3>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex justify-between border-b pb-1">
+                <span>E-E-A-T</span>
+                <span className={`font-bold ${getScoreColor(result.breakdown.eeat.score)}`}>
+                  {result.breakdown.eeat.score}/100
+                </span>
+              </div>
+              <div className="flex justify-between border-b pb-1">
+                <span>Schema</span>
+                <span className={`font-bold ${getScoreColor(result.breakdown.schema.score)}`}>
+                  {result.breakdown.schema.score}/100
+                </span>
+              </div>
+              <div className="flex justify-between border-b pb-1">
+                <span>Content Structure</span>
+                <span className={`font-bold ${getScoreColor(result.breakdown.structure.score)}`}>
+                  {result.breakdown.structure.score}/100
+                </span>
+              </div>
+              <div className="flex justify-between border-b pb-1">
+                <span>Freshness</span>
+                <span className={`font-bold ${getScoreColor(result.breakdown.freshnessScore)}`}>
+                  {result.breakdown.freshnessScore}/100
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* সাজেশন */}
+          <div className="border rounded-lg p-4">
+            <h3 className="font-semibold mb-3">📋 সাজেশন</h3>
+
             {result.recommendations.length === 0 ? (
-              <li>দারুণ! কোনো সমস্যা পাওয়া যায়নি।</li>
+              <p>দারুণ! কোনো সমস্যা পাওয়া যায়নি।</p>
             ) : (
-              result.recommendations.map((r: string, i: number) => (
-                <li key={i}>{r}</li>
-              ))
+              <ul className="space-y-2">
+                <li className="flex items-start gap-2">
+                  <span>✅</span>
+                  <span>{result.recommendations[0]}</span>
+                </li>
+
+                {result.recommendations.slice(1).map((r: string, i: number) => (
+                  <li key={i} className="flex items-start gap-2">
+                    <span>{unlocked ? "✅" : "🔒"}</span>
+                    <span className={unlocked ? "" : "blur-sm select-none"}>
+                      {r}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             )}
-          </ul>
+
+            {!unlocked && result.recommendations.length > 1 && (
+              <div className="mt-4 bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
+                <p className="text-sm text-gray-700 mb-3">
+                  🔒 আরও {result.recommendations.length - 1}টি সাজেশন + রেডি Schema কোড লক করা আছে
+                </p>
+                <button
+                  onClick={() => setUnlocked(true)}
+                  className="bg-blue-600 text-white px-6 py-2 rounded font-semibold hover:bg-blue-700"
+                >
+                  🔓 সম্পূর্ণ রিপোর্ট আনলক করুন
+                </button>
+              </div>
+            )}
+
+            {unlocked && result.generatedSchemaCode && (
+              <div className="mt-6 border-t pt-4">
+                <h3 className="font-semibold mb-2">
+                  🛠️ আপনার সাইটের জন্য রেডি Schema কোড
+                </h3>
+                <p className="text-xs text-gray-500 mb-4">
+                  নিচের কোডগুলো কপি করে আপনার ওয়েবসাইটের {"<head>"} ট্যাগের ভেতরে পেস্ট করুন।
+                </p>
+
+                <div className="space-y-4">
+                  {Object.entries(result.generatedSchemaCode).map(
+                    ([schemaType, code]: [string, any]) => (
+                      <div key={schemaType} className="border rounded p-3 bg-gray-50">
+                        <div className="flex justify-between items-center mb-2">
+                          <span className="font-semibold text-sm">{schemaType} Schema</span>
+                          <button
+                            onClick={() => handleCopy(schemaType, code)}
+                            className="text-xs bg-black text-white px-3 py-1 rounded hover:bg-gray-800"
+                          >
+                            {copiedKey === schemaType ? "✓ কপি হয়েছে!" : "📋 কপি করুন"}
+                          </button>
+                        </div>
+                        <pre className="text-xs bg-gray-900 text-green-400 p-3 rounded overflow-x-auto">
+                          {code}
+                        </pre>
+                      </div>
+                    )
+                  )}
+                </div>
+              </div>
+            )}
+
+            {unlocked && (
+              <div className="mt-4 text-center">
+                <button
+                  onClick={() => window.print()}
+                  className="bg-gray-800 text-white px-6 py-2 rounded font-semibold hover:bg-gray-900"
+                >
+                  📄 PDF ডাউনলোড করুন
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </main>

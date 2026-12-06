@@ -4,6 +4,8 @@ import { checkSchema } from "./checks/schema";
 import { checkContentStructure } from "./checks/contentStructure";
 import { checkEEAT } from "./checks/eeat";
 import { crawlPage } from "./crawler";
+import { generateSchemaCode } from "./schemaGenerator";
+import { discoverPages } from "./sitemap";
 
 const WEIGHTS = {
   extractability: 0.25,
@@ -14,11 +16,12 @@ const WEIGHTS = {
   freshness: 0.1,
 };
 
-export async function runFullAnalysis(url: string) {
-  const domain = new URL(url).origin;
-  const page = await crawlPage(url);
-
-  const [robots, llms] = await Promise.all([checkRobotsTxt(domain), checkLlmsTxt(domain)]);
+async function analyzeSinglePage(
+  pageUrl: string,
+  robots: any,
+  llms: any
+) {
+  const page = await crawlPage(pageUrl);
   const schema = checkSchema(page.jsonLd);
   const structure = checkContentStructure(page);
   const eeat = checkEEAT(page.$);
@@ -31,7 +34,7 @@ export async function runFullAnalysis(url: string) {
 
   const freshnessScore = page.lastModified ? 100 : 40;
 
-  const finalScore =
+  const pageScore =
     structure.score * WEIGHTS.extractability +
     schema.score * WEIGHTS.schema +
     eeat.score * WEIGHTS.eeat +
@@ -39,11 +42,99 @@ export async function runFullAnalysis(url: string) {
     (llms.exists ? 100 : 0) * WEIGHTS.llmsTxt +
     freshnessScore * WEIGHTS.freshness;
 
+  let pageTitle = "";
+  try {
+    pageTitle = page.$("title").text() || "";
+  } catch {
+    pageTitle = "";
+  }
+
+  return {
+    pageUrl,
+    pageTitle,
+    score: Math.round(pageScore),
+    breakdown: { structure, schema, eeat, freshnessScore },
+  };
+}
+
+export async function runFullAnalysis(url: string) {
+  const domain = new URL(url).origin;
+
+  const [robots, llms] = await Promise.all([
+    checkRobotsTxt(domain),
+    checkLlmsTxt(domain),
+  ]);
+
+  // একাধিক পেজ খুঁজে বের করা (sitemap বা হোমপেজের লিংক থেকে)
+  const pagesToScan = await discoverPages(domain);
+
+  // প্রতিটা পেজ আলাদাভাবে স্ক্যান করা
+  const pageResults = await Promise.all(
+    pagesToScan.map((pageUrl) =>
+      analyzeSinglePage(pageUrl, robots, llms).catch(() => null)
+    )
+  );
+
+  const validResults = pageResults.filter((r) => r !== null) as NonNullable<
+    (typeof pageResults)[number]
+  >[];
+
+  if (validResults.length === 0) {
+    throw new Error("কোনো পেজ স্ক্যান করা যায়নি");
+  }
+
+  // গড় স্কোর বের করা
+  const avgScore = Math.round(
+    validResults.reduce((sum, r) => sum + r.score, 0) / validResults.length
+  );
+
+  // মূল URL (হোমপেজ) এর ব্রেকডাউন ব্যবহার করা হবে প্রধান রিপোর্টে
+  const mainPage = validResults.find((r) => r.pageUrl === url || r.pageUrl === domain) || validResults[0];
+
+  // কোন কোন Schema মিসিং তা বের করা (মূল পেজের ভিত্তিতে)
+  const allSchemaTypes = ["FAQPage", "Article", "Organization", "HowTo"];
+  const missingSchemas = allSchemaTypes.filter(
+    (type) => !mainPage.breakdown.schema.foundTypes?.includes(type)
+  );
+
+  const schemaCode = generateSchemaCode({
+    url,
+    pageTitle: mainPage.pageTitle,
+    missingSchemas,
+  });
+
+  const generatedSchemaCode: Record<string, string> = {};
+  missingSchemas.forEach((type) => {
+    if (schemaCode[type]) {
+      generatedSchemaCode[type] = schemaCode[type];
+    }
+  });
+
   return {
     url,
-    finalScore: Math.round(finalScore),
-    breakdown: { structure, schema, eeat, robots, llms, freshnessScore },
-    recommendations: generateRecommendations({ structure, schema, eeat, robots, llms }),
+    finalScore: avgScore,
+    pagesScanned: validResults.length,
+    pageBreakdown: validResults.map((r) => ({
+      url: r.pageUrl,
+      title: r.pageTitle,
+      score: r.score,
+    })),
+    breakdown: {
+      structure: mainPage.breakdown.structure,
+      schema: mainPage.breakdown.schema,
+      eeat: mainPage.breakdown.eeat,
+      robots,
+      llms,
+      freshnessScore: mainPage.breakdown.freshnessScore,
+    },
+    recommendations: generateRecommendations({
+      structure: mainPage.breakdown.structure,
+      schema: mainPage.breakdown.schema,
+      eeat: mainPage.breakdown.eeat,
+      robots,
+      llms,
+    }),
+    generatedSchemaCode,
   };
 }
 
