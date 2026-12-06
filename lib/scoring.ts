@@ -3,9 +3,11 @@ import { checkLlmsTxt } from "./checks/llmsTxt";
 import { checkSchema } from "./checks/schema";
 import { checkContentStructure } from "./checks/contentStructure";
 import { checkEEAT } from "./checks/eeat";
+import { checkSEO } from "./checks/seo";
 import { crawlPage } from "./crawler";
 import { generateSchemaCode } from "./schemaGenerator";
 import { discoverPages } from "./sitemap";
+
 
 const WEIGHTS = {
   extractability: 0.25,
@@ -16,6 +18,7 @@ const WEIGHTS = {
   freshness: 0.1,
 };
 
+
 async function analyzeSinglePage(
   pageUrl: string,
   robots: any,
@@ -25,6 +28,8 @@ async function analyzeSinglePage(
   const schema = checkSchema(page.jsonLd);
   const structure = checkContentStructure(page);
   const eeat = checkEEAT(page.$);
+  const seo = checkSEO(page.html, pageUrl);
+
 
   const botValues = Object.values(robots.botsAllowed);
   const aiCrawlerScore =
@@ -32,7 +37,9 @@ async function analyzeSinglePage(
       ? (botValues.filter(Boolean).length / botValues.length) * 100
       : 100;
 
+
   const freshnessScore = page.lastModified ? 100 : 40;
+
 
   const pageScore =
     structure.score * WEIGHTS.extractability +
@@ -42,6 +49,7 @@ async function analyzeSinglePage(
     (llms.exists ? 100 : 0) * WEIGHTS.llmsTxt +
     freshnessScore * WEIGHTS.freshness;
 
+
   let pageTitle = "";
   try {
     pageTitle = page.$("title").text() || "";
@@ -49,24 +57,30 @@ async function analyzeSinglePage(
     pageTitle = "";
   }
 
+
   return {
     pageUrl,
     pageTitle,
     score: Math.round(pageScore),
-    breakdown: { structure, schema, eeat, freshnessScore },
+    seoScore: seo.score,
+    breakdown: { structure, schema, eeat, freshnessScore, seo },
   };
 }
 
+
 export async function runFullAnalysis(url: string) {
   const domain = new URL(url).origin;
+
 
   const [robots, llms] = await Promise.all([
     checkRobotsTxt(domain),
     checkLlmsTxt(domain),
   ]);
 
+
   // একাধিক পেজ খুঁজে বের করা (sitemap বা হোমপেজের লিংক থেকে)
   const pagesToScan = await discoverPages(domain);
+
 
   // প্রতিটা পেজ আলাদাভাবে স্ক্যান করা
   const pageResults = await Promise.all(
@@ -75,21 +89,32 @@ export async function runFullAnalysis(url: string) {
     )
   );
 
+
   const validResults = pageResults.filter((r) => r !== null) as NonNullable<
     (typeof pageResults)[number]
   >[];
+
 
   if (validResults.length === 0) {
     throw new Error("কোনো পেজ স্ক্যান করা যায়নি");
   }
 
-  // গড় স্কোর বের করা
+
+  // গড় AEO স্কোর বের করা
   const avgScore = Math.round(
     validResults.reduce((sum, r) => sum + r.score, 0) / validResults.length
   );
 
+
+  // গড় SEO স্কোর বের করা
+  const avgSeoScore = Math.round(
+    validResults.reduce((sum, r) => sum + r.seoScore, 0) / validResults.length
+  );
+
+
   // মূল URL (হোমপেজ) এর ব্রেকডাউন ব্যবহার করা হবে প্রধান রিপোর্টে
   const mainPage = validResults.find((r) => r.pageUrl === url || r.pageUrl === domain) || validResults[0];
+
 
   // কোন কোন Schema মিসিং তা বের করা (মূল পেজের ভিত্তিতে)
   const allSchemaTypes = ["FAQPage", "Article", "Organization", "HowTo"];
@@ -97,11 +122,13 @@ export async function runFullAnalysis(url: string) {
     (type) => !mainPage.breakdown.schema.foundTypes?.includes(type)
   );
 
+
   const schemaCode = generateSchemaCode({
     url,
     pageTitle: mainPage.pageTitle,
     missingSchemas,
   });
+
 
   const generatedSchemaCode: Record<string, string> = {};
   missingSchemas.forEach((type) => {
@@ -110,14 +137,17 @@ export async function runFullAnalysis(url: string) {
     }
   });
 
+
   return {
     url,
     finalScore: avgScore,
+    seoScore: avgSeoScore,
     pagesScanned: validResults.length,
     pageBreakdown: validResults.map((r) => ({
       url: r.pageUrl,
       title: r.pageTitle,
       score: r.score,
+      seoScore: r.seoScore,
     })),
     breakdown: {
       structure: mainPage.breakdown.structure,
@@ -126,6 +156,7 @@ export async function runFullAnalysis(url: string) {
       robots,
       llms,
       freshnessScore: mainPage.breakdown.freshnessScore,
+      seo: mainPage.breakdown.seo,
     },
     recommendations: generateRecommendations({
       structure: mainPage.breakdown.structure,
@@ -134,9 +165,11 @@ export async function runFullAnalysis(url: string) {
       robots,
       llms,
     }),
+    seoRecommendations: mainPage.breakdown.seo.issues,
     generatedSchemaCode,
   };
 }
+
 
 function generateRecommendations(d: any) {
   const recs: string[] = [];
