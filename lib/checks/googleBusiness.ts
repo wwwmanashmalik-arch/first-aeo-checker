@@ -9,7 +9,7 @@ export interface GoogleBusinessResult {
   phone?: string;
   website?: string;
   businessStatus?: string;
-  photoCount?: number;
+  photoCount?: number | null;
   hasOpeningHours?: boolean;
   score: number;
   suggestions: string[];
@@ -44,6 +44,12 @@ async function getPlaceDetails(placeId: string, apiKey: string) {
           "id,displayName,rating,userRatingCount,formattedAddress,internationalPhoneNumber,websiteUri,businessStatus,photos,regularOpeningHours",
       },
     }
+  );
+
+  // ডিবাগিং-এর জন্য: টার্মিনালে আসল photos ফিল্ড কী এসেছে তা দেখাবে
+  console.log(
+    "Google Places photos ফিল্ড (ডিবাগ):",
+    JSON.stringify(response.data?.photos)
   );
 
   return response.data;
@@ -90,7 +96,12 @@ export async function checkGoogleBusinessProfile(
 
     const rating = details.rating || 0;
     const reviewCount = details.userRatingCount || 0;
-    const photoCount = details.photos?.length || 0;
+
+    // photos ফিল্ড একদমই অনুপস্থিত (undefined) হলে সেটাকে "তথ্য পাওয়া যায়নি" ধরা হবে,
+    // আর ফিল্ড থাকলে কিন্তু খালি অ্যারে হলে সেটাকেই প্রকৃত "০টা ফটো" ধরা হবে।
+    const photoCount: number | null =
+      details.photos !== undefined ? details.photos.length : null;
+
     const hasOpeningHours = !!details.regularOpeningHours;
     const businessStatus = details.businessStatus || "UNKNOWN";
 
@@ -115,7 +126,10 @@ export async function checkGoogleBusinessProfile(
       suggestions.push("কোনো রিভিউ নেই। কাস্টমারদের রিভিউ দিতে অনুরোধ করুন।");
     }
 
-    if (photoCount >= 5) {
+    if (photoCount === null) {
+      // ফটো তথ্য Google থেকে পাওয়া যায়নি, তাই স্কোরে প্রভাব ফেলা হচ্ছে না এবং সাজেশনও দেওয়া হচ্ছে না
+      score += 5;
+    } else if (photoCount >= 5) {
       score += 10;
     } else {
       suggestions.push("প্রোফাইলে পর্যাপ্ত ফটো নেই। অন্তত ৫-১০টি ভালো মানের ছবি যোগ করুন।");

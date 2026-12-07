@@ -426,7 +426,9 @@ export default function Home() {
                   </div>
                   <div className="bg-white rounded p-2 border">
                     <p className="text-gray-500">ফটো</p>
-                    <p className="font-bold">{businessProfile.photoCount ?? 0}</p>
+                    <p className="font-bold">
+                      {businessProfile.photoCount === null ? "N/A" : businessProfile.photoCount}
+                    </p>
                   </div>
                   <div className="bg-white rounded p-2 border">
                     <p className="text-gray-500">স্ট্যাটাস</p>
