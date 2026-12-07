@@ -4,9 +4,12 @@ import { checkSchema } from "./checks/schema";
 import { checkContentStructure } from "./checks/contentStructure";
 import { checkEEAT } from "./checks/eeat";
 import { checkSEO } from "./checks/seo";
+import { checkLocalSEO } from "./checks/localSeo";
+import { checkPageSpeed } from "./checks/pagespeed";
 import { crawlPage } from "./crawler";
 import { generateSchemaCode } from "./schemaGenerator";
 import { discoverPages } from "./sitemap";
+
 
 
 const WEIGHTS = {
@@ -19,6 +22,7 @@ const WEIGHTS = {
 };
 
 
+
 async function analyzeSinglePage(
   pageUrl: string,
   robots: any,
@@ -29,6 +33,8 @@ async function analyzeSinglePage(
   const structure = checkContentStructure(page);
   const eeat = checkEEAT(page.$);
   const seo = checkSEO(page.html, pageUrl);
+  const localSeo = checkLocalSEO(page.html);
+
 
 
   const botValues = Object.values(robots.botsAllowed);
@@ -38,7 +44,9 @@ async function analyzeSinglePage(
       : 100;
 
 
+
   const freshnessScore = page.lastModified ? 100 : 40;
+
 
 
   const pageScore =
@@ -50,6 +58,7 @@ async function analyzeSinglePage(
     freshnessScore * WEIGHTS.freshness;
 
 
+
   let pageTitle = "";
   try {
     pageTitle = page.$("title").text() || "";
@@ -58,31 +67,35 @@ async function analyzeSinglePage(
   }
 
 
+
   return {
     pageUrl,
     pageTitle,
     score: Math.round(pageScore),
     seoScore: seo.score,
-    breakdown: { structure, schema, eeat, freshnessScore, seo },
+    breakdown: { structure, schema, eeat, freshnessScore, seo, localSeo },
   };
 }
+
 
 
 export async function runFullAnalysis(url: string) {
   const domain = new URL(url).origin;
 
 
-  const [robots, llms] = await Promise.all([
+  // PageSpeed চেক এখানেই শুরু করে দেওয়া হচ্ছে, কিন্তু await করা হচ্ছে না।
+  // এটা ব্যাকগ্রাউন্ডে চলতে থাকবে, নিচের বাকি কাজগুলো এর জন্য অপেক্ষা করবে না।
+  const pageSpeedPromise = checkPageSpeed(url);
+
+
+  const [robots, llms, pagesToScan] = await Promise.all([
     checkRobotsTxt(domain),
     checkLlmsTxt(domain),
+    discoverPages(domain),
   ]);
 
 
-  // একাধিক পেজ খুঁজে বের করা (sitemap বা হোমপেজের লিংক থেকে)
-  const pagesToScan = await discoverPages(domain);
 
-
-  // প্রতিটা পেজ আলাদাভাবে স্ক্যান করা
   const pageResults = await Promise.all(
     pagesToScan.map((pageUrl) =>
       analyzeSinglePage(pageUrl, robots, llms).catch(() => null)
@@ -90,9 +103,11 @@ export async function runFullAnalysis(url: string) {
   );
 
 
+
   const validResults = pageResults.filter((r) => r !== null) as NonNullable<
     (typeof pageResults)[number]
   >[];
+
 
 
   if (validResults.length === 0) {
@@ -100,27 +115,28 @@ export async function runFullAnalysis(url: string) {
   }
 
 
-  // গড় AEO স্কোর বের করা
+
   const avgScore = Math.round(
     validResults.reduce((sum, r) => sum + r.score, 0) / validResults.length
   );
 
 
-  // গড় SEO স্কোর বের করা
+
   const avgSeoScore = Math.round(
     validResults.reduce((sum, r) => sum + r.seoScore, 0) / validResults.length
   );
 
 
-  // মূল URL (হোমপেজ) এর ব্রেকডাউন ব্যবহার করা হবে প্রধান রিপোর্টে
+
   const mainPage = validResults.find((r) => r.pageUrl === url || r.pageUrl === domain) || validResults[0];
 
 
-  // কোন কোন Schema মিসিং তা বের করা (মূল পেজের ভিত্তিতে)
+
   const allSchemaTypes = ["FAQPage", "Article", "Organization", "HowTo"];
   const missingSchemas = allSchemaTypes.filter(
     (type) => !mainPage.breakdown.schema.foundTypes?.includes(type)
   );
+
 
 
   const schemaCode = generateSchemaCode({
@@ -128,6 +144,7 @@ export async function runFullAnalysis(url: string) {
     pageTitle: mainPage.pageTitle,
     missingSchemas,
   });
+
 
 
   const generatedSchemaCode: Record<string, string> = {};
@@ -138,10 +155,17 @@ export async function runFullAnalysis(url: string) {
   });
 
 
+  // ততক্ষণে বাকি সব কাজ শেষ হয়ে গেছে, এখন PageSpeed শেষ হওয়ার অপেক্ষা করা হচ্ছে
+  // (এতক্ষণে এটা হয়তো ব্যাকগ্রাউন্ডে অনেকটাই এগিয়ে গেছে)
+  const pageSpeed = await pageSpeedPromise;
+
+
+
   return {
     url,
     finalScore: avgScore,
     seoScore: avgSeoScore,
+    pageSpeedScore: pageSpeed.score,
     pagesScanned: validResults.length,
     pageBreakdown: validResults.map((r) => ({
       url: r.pageUrl,
@@ -158,6 +182,8 @@ export async function runFullAnalysis(url: string) {
       freshnessScore: mainPage.breakdown.freshnessScore,
       seo: mainPage.breakdown.seo,
     },
+    localSeo: mainPage.breakdown.localSeo,
+    pageSpeed: pageSpeed,
     recommendations: generateRecommendations({
       structure: mainPage.breakdown.structure,
       schema: mainPage.breakdown.schema,
@@ -169,6 +195,7 @@ export async function runFullAnalysis(url: string) {
     generatedSchemaCode,
   };
 }
+
 
 
 function generateRecommendations(d: any) {

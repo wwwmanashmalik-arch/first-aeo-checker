@@ -11,6 +11,7 @@ import {
 } from "recharts";
 
 
+
 export default function Home() {
   const [url, setUrl] = useState("");
   const [competitorUrl, setCompetitorUrl] = useState("");
@@ -21,6 +22,7 @@ export default function Home() {
   const [unlocked, setUnlocked] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<any[]>([]);
+
 
 
   async function handleAnalyze() {
@@ -53,6 +55,7 @@ export default function Home() {
   }
 
 
+
   async function fetchHistory(scannedUrl: string) {
     try {
       const res = await fetch(`/api/history?url=${encodeURIComponent(scannedUrl)}`);
@@ -73,11 +76,13 @@ export default function Home() {
   }
 
 
+
   function handleCopy(key: string, code: string) {
     navigator.clipboard.writeText(code);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 2000);
   }
+
 
 
   function getScoreColor(score: number) {
@@ -87,11 +92,13 @@ export default function Home() {
   }
 
 
+
   function getScoreBg(score: number) {
     if (score >= 70) return "bg-green-50 border-green-200";
     if (score >= 40) return "bg-yellow-50 border-yellow-200";
     return "bg-red-50 border-red-200";
   }
+
 
 
   return (
@@ -100,6 +107,7 @@ export default function Home() {
       <p className="text-gray-600 mb-6">
         আপনার ওয়েবসাইট AI answer engine (ChatGPT, Perplexity, Gemini) এ cite হবে কিনা এবং Google সার্চে র‍্যাংক করার মতো যোগ্য কিনা চেক করুন।
       </p>
+
 
 
       <div className="flex gap-2">
@@ -117,6 +125,7 @@ export default function Home() {
           {loading ? "চেক হচ্ছে..." : "Analyze"}
         </button>
       </div>
+
 
 
       {/* কম্পিটিটর টগল */}
@@ -150,7 +159,9 @@ export default function Home() {
       </div>
 
 
+
       {error && <p className="text-red-600 mt-4">{error}</p>}
+
 
 
       {result && (
@@ -204,25 +215,88 @@ export default function Home() {
           )}
 
 
-          {/* মূল স্কোর - AEO এবং SEO পাশাপাশি */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className={`border rounded-lg p-4 text-center ${getScoreBg(result.finalScore)}`}>
+
+          {/* মূল স্কোর - AEO, SEO এবং Page Speed পাশাপাশি */}
+          <div className="grid grid-cols-3 gap-3">
+            <div className={`border rounded-lg p-3 text-center ${getScoreBg(result.finalScore)}`}>
               <p className="text-xs text-gray-500 mb-1">
-                AEO স্কোর {result.pagesScanned > 1 ? `(${result.pagesScanned}টি পেজের গড়)` : ""}
+                AEO {result.pagesScanned > 1 ? `(গড়)` : ""}
               </p>
-              <h2 className={`text-4xl font-bold ${getScoreColor(result.finalScore)}`}>
-                {result.finalScore}/100
+              <h2 className={`text-3xl font-bold ${getScoreColor(result.finalScore)}`}>
+                {result.finalScore}
               </h2>
             </div>
-            <div className={`border rounded-lg p-4 text-center ${getScoreBg(result.seoScore)}`}>
+            <div className={`border rounded-lg p-3 text-center ${getScoreBg(result.seoScore)}`}>
               <p className="text-xs text-gray-500 mb-1">
-                SEO স্কোর {result.pagesScanned > 1 ? `(${result.pagesScanned}টি পেজের গড়)` : ""}
+                SEO {result.pagesScanned > 1 ? `(গড়)` : ""}
               </p>
-              <h2 className={`text-4xl font-bold ${getScoreColor(result.seoScore)}`}>
-                {result.seoScore}/100
+              <h2 className={`text-3xl font-bold ${getScoreColor(result.seoScore)}`}>
+                {result.seoScore}
+              </h2>
+            </div>
+            <div className={`border rounded-lg p-3 text-center ${getScoreBg(result.pageSpeedScore)}`}>
+              <p className="text-xs text-gray-500 mb-1">⚡ স্পিড (মোবাইল)</p>
+              <h2 className={`text-3xl font-bold ${getScoreColor(result.pageSpeedScore)}`}>
+                {result.pageSpeedScore}
               </h2>
             </div>
           </div>
+
+
+
+          {/* Page Speed বিস্তারিত */}
+          {result.pageSpeed && (
+            <div className="border rounded-lg p-4 bg-sky-50 border-sky-200">
+              <h3 className="font-semibold mb-3">⚡ Page Speed ও Core Web Vitals</h3>
+
+              {result.pageSpeed.error ? (
+                <p className="text-sm text-red-600">
+                  স্পিড টেস্ট সম্পন্ন করা যায়নি। কারণ: {result.pageSpeed.error}
+                </p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs mb-3">
+                    <div className="bg-white rounded p-2 border">
+                      <p className="text-gray-500">LCP</p>
+                      <p className="font-bold">{result.pageSpeed.metrics.lcp}</p>
+                    </div>
+                    <div className="bg-white rounded p-2 border">
+                      <p className="text-gray-500">FCP</p>
+                      <p className="font-bold">{result.pageSpeed.metrics.fcp}</p>
+                    </div>
+                    <div className="bg-white rounded p-2 border">
+                      <p className="text-gray-500">CLS</p>
+                      <p className="font-bold">{result.pageSpeed.metrics.cls}</p>
+                    </div>
+                    <div className="bg-white rounded p-2 border">
+                      <p className="text-gray-500">TBT</p>
+                      <p className="font-bold">{result.pageSpeed.metrics.tbt}</p>
+                    </div>
+                    <div className="bg-white rounded p-2 border">
+                      <p className="text-gray-500">Speed Index</p>
+                      <p className="font-bold">{result.pageSpeed.metrics.speedIndex}</p>
+                    </div>
+                  </div>
+
+                  {result.pageSpeed.opportunities.length > 0 && (
+                    <ul className="space-y-1 text-sm border-t border-sky-200 pt-3">
+                      <li className="flex items-start gap-2">
+                        <span>✅</span>
+                        <span>{result.pageSpeed.opportunities[0]}</span>
+                      </li>
+                      {result.pageSpeed.opportunities.slice(1).map((s: string, i: number) => (
+                        <li key={i} className="flex items-start gap-2">
+                          <span>{unlocked ? "✅" : "🔒"}</span>
+                          <span className={unlocked ? "" : "blur-sm select-none"}>{s}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
+          )}
+
 
 
           {/* মাল্টি-পেজ ব্রেকডাউন */}
@@ -256,6 +330,7 @@ export default function Home() {
           )}
 
 
+
           {/* হিস্টোরি গ্রাফ */}
           {history.length > 1 && (
             <div className="border rounded-lg p-4">
@@ -279,11 +354,13 @@ export default function Home() {
           )}
 
 
+
           {history.length === 1 && (
             <div className="border rounded-lg p-4 bg-gray-50 text-center text-sm text-gray-600">
               📈 এটা এই URL-এর প্রথম স্ক্যান। আবার কয়েকদিন পর স্ক্যান করলে এখানে ট্রেন্ড গ্রাফ দেখা যাবে।
             </div>
           )}
+
 
 
           {/* ক্যাটাগরি ব্রেকডাউন */}
@@ -318,9 +395,11 @@ export default function Home() {
           </div>
 
 
+
           {/* AEO সাজেশন */}
           <div className="border rounded-lg p-4">
             <h3 className="font-semibold mb-3">📋 AEO সাজেশন</h3>
+
 
 
             {result.recommendations.length === 0 ? (
@@ -331,6 +410,7 @@ export default function Home() {
                   <span>✅</span>
                   <span>{result.recommendations[0]}</span>
                 </li>
+
 
 
                 {result.recommendations.slice(1).map((r: string, i: number) => (
@@ -346,6 +426,7 @@ export default function Home() {
           </div>
 
 
+
           {/* SEO সাজেশন */}
           {result.seoRecommendations && result.seoRecommendations.length > 0 && (
             <div className="border rounded-lg p-4">
@@ -355,6 +436,7 @@ export default function Home() {
                   <span>✅</span>
                   <span>{result.seoRecommendations[0]}</span>
                 </li>
+
 
 
                 {result.seoRecommendations.slice(1).map((r: string, i: number) => (
@@ -370,11 +452,60 @@ export default function Home() {
           )}
 
 
+
+          {/* Local SEO */}
+          {result.localSeo && result.localSeo.isLikelyLocalBusiness && (
+            <div className="border rounded-lg p-4 bg-orange-50 border-orange-200">
+              <h3 className="font-semibold mb-3">📍 Local SEO (লোকাল বিজনেসের জন্য)</h3>
+              <div className="grid grid-cols-2 gap-2 text-sm mb-3">
+                <div className="flex items-center gap-2">
+                  <span>{result.localSeo.hasPhoneNumber ? "✅" : "❌"}</span>
+                  <span>ফোন নাম্বার</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span>{result.localSeo.hasAddress ? "✅" : "❌"}</span>
+                  <span>ঠিকানা</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span>{result.localSeo.hasLocalBusinessSchema ? "✅" : "❌"}</span>
+                  <span>LocalBusiness Schema</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span>{result.localSeo.hasGoogleMapsEmbed ? "✅" : "❌"}</span>
+                  <span>Google Maps</span>
+                </div>
+                <div className="flex items-center gap-2 col-span-2">
+                  <span>{result.localSeo.hasLocationKeywordInTitle ? "✅" : "❌"}</span>
+                  <span>টাইটেলে এলাকার নাম</span>
+                </div>
+              </div>
+
+
+
+              {result.localSeo.suggestions.length > 0 && (
+                <ul className="space-y-1 text-sm border-t border-orange-200 pt-3">
+                  <li className="flex items-start gap-2">
+                    <span>✅</span>
+                    <span>{result.localSeo.suggestions[0]}</span>
+                  </li>
+                  {result.localSeo.suggestions.slice(1).map((s: string, i: number) => (
+                    <li key={i} className="flex items-start gap-2">
+                      <span>{unlocked ? "✅" : "🔒"}</span>
+                      <span className={unlocked ? "" : "blur-sm select-none"}>{s}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
+
+
           {/* আনলক বাটন */}
           {!unlocked && (
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
               <p className="text-sm text-gray-700 mb-3">
-                🔒 বাকি সব AEO + SEO সাজেশন এবং রেডি Schema কোড লক করা আছে
+                🔒 বাকি সব AEO + SEO + Speed + Local SEO সাজেশন এবং রেডি Schema কোড লক করা আছে
               </p>
               <button
                 onClick={() => setUnlocked(true)}
@@ -386,6 +517,7 @@ export default function Home() {
           )}
 
 
+
           {unlocked && result.generatedSchemaCode && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-2">
@@ -394,6 +526,7 @@ export default function Home() {
               <p className="text-xs text-gray-500 mb-4">
                 নিচের কোডগুলো কপি করে আপনার ওয়েবসাইটের {"<head>"} ট্যাগের ভেতরে পেস্ট করুন।
               </p>
+
 
 
               <div className="space-y-4">
@@ -418,6 +551,7 @@ export default function Home() {
               </div>
             </div>
           )}
+
 
 
           {unlocked && (
