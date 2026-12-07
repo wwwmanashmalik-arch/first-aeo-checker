@@ -26,6 +26,9 @@ export default function Home() {
   const [competitorPageSpeed, setCompetitorPageSpeed] = useState<any>(null);
   const [competitorPageSpeedLoading, setCompetitorPageSpeedLoading] = useState(false);
 
+  const [businessProfile, setBusinessProfile] = useState<any>(null);
+  const [businessProfileLoading, setBusinessProfileLoading] = useState(false);
+
   async function handleAnalyze() {
     if (!url) return;
     setLoading(true);
@@ -35,6 +38,7 @@ export default function Home() {
     setHistory([]);
     setPageSpeed(null);
     setCompetitorPageSpeed(null);
+    setBusinessProfile(null);
 
     try {
       const res = await fetch("/api/analyze", {
@@ -55,11 +59,28 @@ export default function Home() {
         if (showCompetitorInput && competitorUrl) {
           fetchPageSpeed(competitorUrl, true);
         }
+        fetchBusinessProfile(url);
       }
     } catch (err) {
       setError("কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন।");
     }
     setLoading(false);
+  }
+
+  async function fetchBusinessProfile(targetUrl: string) {
+    setBusinessProfileLoading(true);
+    try {
+      const res = await fetch("/api/google-business", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: targetUrl }),
+      });
+      const data = await res.json();
+      setBusinessProfile(data);
+    } catch (err) {
+      console.error("Business profile fetch failed", err);
+    }
+    setBusinessProfileLoading(false);
   }
 
   async function fetchPageSpeed(targetUrl: string, isCompetitor: boolean) {
@@ -360,6 +381,79 @@ export default function Home() {
             )}
           </div>
 
+          <div className="border rounded-lg p-4 bg-teal-50 border-teal-200">
+            <h3 className="font-semibold mb-3">📍 Google Business Profile</h3>
+
+            {businessProfileLoading && (
+              <p className="text-sm text-gray-600">
+                ⏳ Google Maps-এ আপনার ব্যবসা খোঁজা হচ্ছে...
+              </p>
+            )}
+
+            {!businessProfileLoading && businessProfile && !businessProfile.found && (
+              <p className="text-sm text-red-600">
+                {businessProfile.suggestions?.[0] ||
+                  "Google Business Profile খুঁজে পাওয়া যায়নি।"}
+              </p>
+            )}
+
+            {!businessProfileLoading && businessProfile && businessProfile.found && (
+              <>
+                <div className="flex items-center gap-4 mb-3">
+                  <div
+                    className={`text-3xl font-bold ${getScoreColor(businessProfile.score)}`}
+                  >
+                    {businessProfile.score}
+                  </div>
+                  <div className="text-sm">
+                    <p className="font-medium">{businessProfile.name}</p>
+                    <p className="text-gray-500 text-xs">
+                      {businessProfile.address || "ঠিকানা পাওয়া যায়নি"}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs mb-3">
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">রেটিং</p>
+                    <p className="font-bold">
+                      {businessProfile.rating ? `⭐ ${businessProfile.rating}` : "N/A"}
+                    </p>
+                  </div>
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">রিভিউ</p>
+                    <p className="font-bold">{businessProfile.reviewCount ?? 0}</p>
+                  </div>
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">ফটো</p>
+                    <p className="font-bold">{businessProfile.photoCount ?? 0}</p>
+                  </div>
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">স্ট্যাটাস</p>
+                    <p className="font-bold text-xs">
+                      {businessProfile.businessStatus === "OPERATIONAL" ? "✅ সচল" : "⚠️"}
+                    </p>
+                  </div>
+                </div>
+
+                {businessProfile.suggestions?.length > 0 && (
+                  <ul className="space-y-1 text-sm border-t border-teal-200 pt-3">
+                    <li className="flex items-start gap-2">
+                      <span>✅</span>
+                      <span>{businessProfile.suggestions[0]}</span>
+                    </li>
+                    {businessProfile.suggestions.slice(1).map((s: string, i: number) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span>{unlocked ? "✅" : "🔒"}</span>
+                        <span className={unlocked ? "" : "blur-sm select-none"}>{s}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
+
           {result.pageBreakdown && result.pageBreakdown.length > 1 && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-3">
@@ -537,7 +631,7 @@ export default function Home() {
           {!unlocked && (
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
               <p className="text-sm text-gray-700 mb-3">
-                🔒 বাকি সব AEO + SEO + Speed + Local SEO সাজেশন এবং রেডি Schema কোড লক করা আছে
+                🔒 বাকি সব AEO + SEO + Speed + Local SEO + Google Business সাজেশন এবং রেডি Schema কোড লক করা আছে
               </p>
               <button
                 onClick={() => setUnlocked(true)}
