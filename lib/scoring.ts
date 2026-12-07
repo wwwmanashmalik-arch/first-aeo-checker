@@ -5,12 +5,9 @@ import { checkContentStructure } from "./checks/contentStructure";
 import { checkEEAT } from "./checks/eeat";
 import { checkSEO } from "./checks/seo";
 import { checkLocalSEO } from "./checks/localSeo";
-import { checkPageSpeed } from "./checks/pagespeed";
 import { crawlPage } from "./crawler";
 import { generateSchemaCode } from "./schemaGenerator";
 import { discoverPages } from "./sitemap";
-
-
 
 const WEIGHTS = {
   extractability: 0.25,
@@ -21,13 +18,7 @@ const WEIGHTS = {
   freshness: 0.1,
 };
 
-
-
-async function analyzeSinglePage(
-  pageUrl: string,
-  robots: any,
-  llms: any
-) {
+async function analyzeSinglePage(pageUrl: string, robots: any, llms: any) {
   const page = await crawlPage(pageUrl);
   const schema = checkSchema(page.jsonLd);
   const structure = checkContentStructure(page);
@@ -35,19 +26,13 @@ async function analyzeSinglePage(
   const seo = checkSEO(page.html, pageUrl);
   const localSeo = checkLocalSEO(page.html);
 
-
-
   const botValues = Object.values(robots.botsAllowed);
   const aiCrawlerScore =
     botValues.length > 0
       ? (botValues.filter(Boolean).length / botValues.length) * 100
       : 100;
 
-
-
   const freshnessScore = page.lastModified ? 100 : 40;
-
-
 
   const pageScore =
     structure.score * WEIGHTS.extractability +
@@ -57,16 +42,12 @@ async function analyzeSinglePage(
     (llms.exists ? 100 : 0) * WEIGHTS.llmsTxt +
     freshnessScore * WEIGHTS.freshness;
 
-
-
   let pageTitle = "";
   try {
     pageTitle = page.$("title").text() || "";
   } catch {
     pageTitle = "";
   }
-
-
 
   return {
     pageUrl,
@@ -77,16 +58,8 @@ async function analyzeSinglePage(
   };
 }
 
-
-
 export async function runFullAnalysis(url: string) {
   const domain = new URL(url).origin;
-
-
-  // PageSpeed চেক এখানেই শুরু করে দেওয়া হচ্ছে, কিন্তু await করা হচ্ছে না।
-  // এটা ব্যাকগ্রাউন্ডে চলতে থাকবে, নিচের বাকি কাজগুলো এর জন্য অপেক্ষা করবে না।
-  const pageSpeedPromise = checkPageSpeed(url);
-
 
   const [robots, llms, pagesToScan] = await Promise.all([
     checkRobotsTxt(domain),
@@ -94,58 +67,40 @@ export async function runFullAnalysis(url: string) {
     discoverPages(domain),
   ]);
 
-
-
   const pageResults = await Promise.all(
     pagesToScan.map((pageUrl) =>
       analyzeSinglePage(pageUrl, robots, llms).catch(() => null)
     )
   );
 
-
-
   const validResults = pageResults.filter((r) => r !== null) as NonNullable<
     (typeof pageResults)[number]
   >[];
-
-
 
   if (validResults.length === 0) {
     throw new Error("কোনো পেজ স্ক্যান করা যায়নি");
   }
 
-
-
   const avgScore = Math.round(
     validResults.reduce((sum, r) => sum + r.score, 0) / validResults.length
   );
-
-
 
   const avgSeoScore = Math.round(
     validResults.reduce((sum, r) => sum + r.seoScore, 0) / validResults.length
   );
 
-
-
   const mainPage = validResults.find((r) => r.pageUrl === url || r.pageUrl === domain) || validResults[0];
-
-
 
   const allSchemaTypes = ["FAQPage", "Article", "Organization", "HowTo"];
   const missingSchemas = allSchemaTypes.filter(
     (type) => !mainPage.breakdown.schema.foundTypes?.includes(type)
   );
 
-
-
   const schemaCode = generateSchemaCode({
     url,
     pageTitle: mainPage.pageTitle,
     missingSchemas,
   });
-
-
 
   const generatedSchemaCode: Record<string, string> = {};
   missingSchemas.forEach((type) => {
@@ -154,18 +109,10 @@ export async function runFullAnalysis(url: string) {
     }
   });
 
-
-  // ততক্ষণে বাকি সব কাজ শেষ হয়ে গেছে, এখন PageSpeed শেষ হওয়ার অপেক্ষা করা হচ্ছে
-  // (এতক্ষণে এটা হয়তো ব্যাকগ্রাউন্ডে অনেকটাই এগিয়ে গেছে)
-  const pageSpeed = await pageSpeedPromise;
-
-
-
   return {
     url,
     finalScore: avgScore,
     seoScore: avgSeoScore,
-    pageSpeedScore: pageSpeed.score,
     pagesScanned: validResults.length,
     pageBreakdown: validResults.map((r) => ({
       url: r.pageUrl,
@@ -183,7 +130,6 @@ export async function runFullAnalysis(url: string) {
       seo: mainPage.breakdown.seo,
     },
     localSeo: mainPage.breakdown.localSeo,
-    pageSpeed: pageSpeed,
     recommendations: generateRecommendations({
       structure: mainPage.breakdown.structure,
       schema: mainPage.breakdown.schema,
@@ -195,8 +141,6 @@ export async function runFullAnalysis(url: string) {
     generatedSchemaCode,
   };
 }
-
-
 
 function generateRecommendations(d: any) {
   const recs: string[] = [];

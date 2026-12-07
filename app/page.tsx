@@ -10,8 +10,6 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
-
-
 export default function Home() {
   const [url, setUrl] = useState("");
   const [competitorUrl, setCompetitorUrl] = useState("");
@@ -23,7 +21,10 @@ export default function Home() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<any[]>([]);
 
-
+  const [pageSpeed, setPageSpeed] = useState<any>(null);
+  const [pageSpeedLoading, setPageSpeedLoading] = useState(false);
+  const [competitorPageSpeed, setCompetitorPageSpeed] = useState<any>(null);
+  const [competitorPageSpeedLoading, setCompetitorPageSpeedLoading] = useState(false);
 
   async function handleAnalyze() {
     if (!url) return;
@@ -32,6 +33,9 @@ export default function Home() {
     setResult(null);
     setUnlocked(false);
     setHistory([]);
+    setPageSpeed(null);
+    setCompetitorPageSpeed(null);
+
     try {
       const res = await fetch("/api/analyze", {
         method: "POST",
@@ -47,6 +51,10 @@ export default function Home() {
       } else {
         setResult(data);
         fetchHistory(url);
+        fetchPageSpeed(url, false);
+        if (showCompetitorInput && competitorUrl) {
+          fetchPageSpeed(competitorUrl, true);
+        }
       }
     } catch (err) {
       setError("কিছু একটা সমস্যা হয়েছে, আবার চেষ্টা করুন।");
@@ -54,7 +62,36 @@ export default function Home() {
     setLoading(false);
   }
 
+  async function fetchPageSpeed(targetUrl: string, isCompetitor: boolean) {
+    if (isCompetitor) {
+      setCompetitorPageSpeedLoading(true);
+    } else {
+      setPageSpeedLoading(true);
+    }
 
+    try {
+      const res = await fetch("/api/pagespeed", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: targetUrl }),
+      });
+      const data = await res.json();
+
+      if (isCompetitor) {
+        setCompetitorPageSpeed(data);
+      } else {
+        setPageSpeed(data);
+      }
+    } catch (err) {
+      console.error("Page speed fetch failed", err);
+    }
+
+    if (isCompetitor) {
+      setCompetitorPageSpeedLoading(false);
+    } else {
+      setPageSpeedLoading(false);
+    }
+  }
 
   async function fetchHistory(scannedUrl: string) {
     try {
@@ -75,15 +112,11 @@ export default function Home() {
     }
   }
 
-
-
   function handleCopy(key: string, code: string) {
     navigator.clipboard.writeText(code);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 2000);
   }
-
-
 
   function getScoreColor(score: number) {
     if (score >= 70) return "text-green-600";
@@ -91,15 +124,11 @@ export default function Home() {
     return "text-red-600";
   }
 
-
-
   function getScoreBg(score: number) {
     if (score >= 70) return "bg-green-50 border-green-200";
     if (score >= 40) return "bg-yellow-50 border-yellow-200";
     return "bg-red-50 border-red-200";
   }
-
-
 
   return (
     <main className="max-w-2xl mx-auto p-8">
@@ -107,8 +136,6 @@ export default function Home() {
       <p className="text-gray-600 mb-6">
         আপনার ওয়েবসাইট AI answer engine (ChatGPT, Perplexity, Gemini) এ cite হবে কিনা এবং Google সার্চে র‍্যাংক করার মতো যোগ্য কিনা চেক করুন।
       </p>
-
-
 
       <div className="flex gap-2">
         <input
@@ -126,9 +153,6 @@ export default function Home() {
         </button>
       </div>
 
-
-
-      {/* কম্পিটিটর টগল */}
       <div className="mt-3">
         {!showCompetitorInput ? (
           <button
@@ -158,15 +182,16 @@ export default function Home() {
         )}
       </div>
 
-
-
       {error && <p className="text-red-600 mt-4">{error}</p>}
-
-
 
       {result && (
         <div className="mt-6 space-y-4">
-          {/* কম্পিটিটর তুলনা - যদি থাকে */}
+          {result.competitorError && (
+            <p className="text-sm text-orange-600 bg-orange-50 border border-orange-200 rounded p-3">
+              ⚠️ {result.competitorError}
+            </p>
+          )}
+
           {result.competitor && (
             <div className="border-2 border-purple-300 rounded-lg p-4 bg-purple-50">
               <h3 className="font-semibold mb-3">⚔️ কম্পিটিটর তুলনা</h3>
@@ -198,6 +223,34 @@ export default function Home() {
                   </p>
                 </div>
               </div>
+
+              <div className="grid grid-cols-2 gap-4 mt-3 pt-3 border-t border-purple-200">
+                <div className="text-center">
+                  <p className="text-xs text-gray-500 mb-1 truncate">আপনার সাইট (স্পিড)</p>
+                  {pageSpeedLoading ? (
+                    <p className="text-sm text-gray-400">⏳ লোড হচ্ছে...</p>
+                  ) : pageSpeed && !pageSpeed.error ? (
+                    <p className={`text-2xl font-bold ${getScoreColor(pageSpeed.score)}`}>
+                      {pageSpeed.score}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-gray-400">N/A</p>
+                  )}
+                </div>
+                <div className="text-center">
+                  <p className="text-xs text-gray-500 mb-1 truncate">প্রতিদ্বন্দ্বী (স্পিড)</p>
+                  {competitorPageSpeedLoading ? (
+                    <p className="text-sm text-gray-400">⏳ লোড হচ্ছে...</p>
+                  ) : competitorPageSpeed && !competitorPageSpeed.error ? (
+                    <p className={`text-2xl font-bold ${getScoreColor(competitorPageSpeed.score)}`}>
+                      {competitorPageSpeed.score}
+                    </p>
+                  ) : (
+                    <p className="text-sm text-gray-400">N/A</p>
+                  )}
+                </div>
+              </div>
+
               <div className="mt-3 text-center text-sm">
                 {result.finalScore > result.competitor.finalScore ? (
                   <p className="text-green-700 font-medium">
@@ -214,9 +267,6 @@ export default function Home() {
             </div>
           )}
 
-
-
-          {/* মূল স্কোর - AEO, SEO এবং Page Speed পাশাপাশি */}
           <div className="grid grid-cols-3 gap-3">
             <div className={`border rounded-lg p-3 text-center ${getScoreBg(result.finalScore)}`}>
               <p className="text-xs text-gray-500 mb-1">
@@ -234,72 +284,82 @@ export default function Home() {
                 {result.seoScore}
               </h2>
             </div>
-            <div className={`border rounded-lg p-3 text-center ${getScoreBg(result.pageSpeedScore)}`}>
+            <div
+              className={`border rounded-lg p-3 text-center ${
+                pageSpeed && !pageSpeed.error ? getScoreBg(pageSpeed.score) : "bg-gray-50 border-gray-200"
+              }`}
+            >
               <p className="text-xs text-gray-500 mb-1">⚡ স্পিড (মোবাইল)</p>
-              <h2 className={`text-3xl font-bold ${getScoreColor(result.pageSpeedScore)}`}>
-                {result.pageSpeedScore}
-              </h2>
+              {pageSpeedLoading ? (
+                <p className="text-sm text-gray-500 mt-2">⏳ লোড হচ্ছে...</p>
+              ) : pageSpeed && !pageSpeed.error ? (
+                <h2 className={`text-3xl font-bold ${getScoreColor(pageSpeed.score)}`}>
+                  {pageSpeed.score}
+                </h2>
+              ) : (
+                <p className="text-sm text-gray-400 mt-2">N/A</p>
+              )}
             </div>
           </div>
 
+          <div className="border rounded-lg p-4 bg-sky-50 border-sky-200">
+            <h3 className="font-semibold mb-3">⚡ Page Speed ও Core Web Vitals</h3>
 
+            {pageSpeedLoading && (
+              <p className="text-sm text-gray-600">
+                ⏳ স্পিড টেস্ট চলছে, এতে ৩০-৯০ সেকেন্ড পর্যন্ত সময় লাগতে পারে...
+              </p>
+            )}
 
-          {/* Page Speed বিস্তারিত */}
-          {result.pageSpeed && (
-            <div className="border rounded-lg p-4 bg-sky-50 border-sky-200">
-              <h3 className="font-semibold mb-3">⚡ Page Speed ও Core Web Vitals</h3>
+            {!pageSpeedLoading && pageSpeed && pageSpeed.error && (
+              <p className="text-sm text-red-600">
+                স্পিড টেস্ট সম্পন্ন করা যায়নি। কারণ: {pageSpeed.error}
+              </p>
+            )}
 
-              {result.pageSpeed.error ? (
-                <p className="text-sm text-red-600">
-                  স্পিড টেস্ট সম্পন্ন করা যায়নি। কারণ: {result.pageSpeed.error}
-                </p>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs mb-3">
-                    <div className="bg-white rounded p-2 border">
-                      <p className="text-gray-500">LCP</p>
-                      <p className="font-bold">{result.pageSpeed.metrics.lcp}</p>
-                    </div>
-                    <div className="bg-white rounded p-2 border">
-                      <p className="text-gray-500">FCP</p>
-                      <p className="font-bold">{result.pageSpeed.metrics.fcp}</p>
-                    </div>
-                    <div className="bg-white rounded p-2 border">
-                      <p className="text-gray-500">CLS</p>
-                      <p className="font-bold">{result.pageSpeed.metrics.cls}</p>
-                    </div>
-                    <div className="bg-white rounded p-2 border">
-                      <p className="text-gray-500">TBT</p>
-                      <p className="font-bold">{result.pageSpeed.metrics.tbt}</p>
-                    </div>
-                    <div className="bg-white rounded p-2 border">
-                      <p className="text-gray-500">Speed Index</p>
-                      <p className="font-bold">{result.pageSpeed.metrics.speedIndex}</p>
-                    </div>
+            {!pageSpeedLoading && pageSpeed && !pageSpeed.error && (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs mb-3">
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">LCP</p>
+                    <p className="font-bold">{pageSpeed.metrics.lcp}</p>
                   </div>
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">FCP</p>
+                    <p className="font-bold">{pageSpeed.metrics.fcp}</p>
+                  </div>
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">CLS</p>
+                    <p className="font-bold">{pageSpeed.metrics.cls}</p>
+                  </div>
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">TBT</p>
+                    <p className="font-bold">{pageSpeed.metrics.tbt}</p>
+                  </div>
+                  <div className="bg-white rounded p-2 border">
+                    <p className="text-gray-500">Speed Index</p>
+                    <p className="font-bold">{pageSpeed.metrics.speedIndex}</p>
+                  </div>
+                </div>
 
-                  {result.pageSpeed.opportunities.length > 0 && (
-                    <ul className="space-y-1 text-sm border-t border-sky-200 pt-3">
-                      <li className="flex items-start gap-2">
-                        <span>✅</span>
-                        <span>{result.pageSpeed.opportunities[0]}</span>
+                {pageSpeed.opportunities.length > 0 && (
+                  <ul className="space-y-1 text-sm border-t border-sky-200 pt-3">
+                    <li className="flex items-start gap-2">
+                      <span>✅</span>
+                      <span>{pageSpeed.opportunities[0]}</span>
+                    </li>
+                    {pageSpeed.opportunities.slice(1).map((s: string, i: number) => (
+                      <li key={i} className="flex items-start gap-2">
+                        <span>{unlocked ? "✅" : "🔒"}</span>
+                        <span className={unlocked ? "" : "blur-sm select-none"}>{s}</span>
                       </li>
-                      {result.pageSpeed.opportunities.slice(1).map((s: string, i: number) => (
-                        <li key={i} className="flex items-start gap-2">
-                          <span>{unlocked ? "✅" : "🔒"}</span>
-                          <span className={unlocked ? "" : "blur-sm select-none"}>{s}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </>
-              )}
-            </div>
-          )}
+                    ))}
+                  </ul>
+                )}
+              </>
+            )}
+          </div>
 
-
-
-          {/* মাল্টি-পেজ ব্রেকডাউন */}
           {result.pageBreakdown && result.pageBreakdown.length > 1 && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-3">
@@ -329,9 +389,6 @@ export default function Home() {
             </div>
           )}
 
-
-
-          {/* হিস্টোরি গ্রাফ */}
           {history.length > 1 && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-3">📈 স্কোর ট্রেন্ড (সময়ের সাথে)</h3>
@@ -353,17 +410,12 @@ export default function Home() {
             </div>
           )}
 
-
-
           {history.length === 1 && (
             <div className="border rounded-lg p-4 bg-gray-50 text-center text-sm text-gray-600">
               📈 এটা এই URL-এর প্রথম স্ক্যান। আবার কয়েকদিন পর স্ক্যান করলে এখানে ট্রেন্ড গ্রাফ দেখা যাবে।
             </div>
           )}
 
-
-
-          {/* ক্যাটাগরি ব্রেকডাউন */}
           <div className="border rounded-lg p-4">
             <h3 className="font-semibold mb-3">📊 বিভাগভিত্তিক স্কোর (হোমপেজ)</h3>
             <div className="grid grid-cols-2 gap-3">
@@ -394,13 +446,8 @@ export default function Home() {
             </div>
           </div>
 
-
-
-          {/* AEO সাজেশন */}
           <div className="border rounded-lg p-4">
             <h3 className="font-semibold mb-3">📋 AEO সাজেশন</h3>
-
-
 
             {result.recommendations.length === 0 ? (
               <p>দারুণ! কোনো সমস্যা পাওয়া যায়নি।</p>
@@ -410,8 +457,6 @@ export default function Home() {
                   <span>✅</span>
                   <span>{result.recommendations[0]}</span>
                 </li>
-
-
 
                 {result.recommendations.slice(1).map((r: string, i: number) => (
                   <li key={i} className="flex items-start gap-2">
@@ -425,9 +470,6 @@ export default function Home() {
             )}
           </div>
 
-
-
-          {/* SEO সাজেশন */}
           {result.seoRecommendations && result.seoRecommendations.length > 0 && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-3">🔎 SEO সাজেশন</h3>
@@ -436,8 +478,6 @@ export default function Home() {
                   <span>✅</span>
                   <span>{result.seoRecommendations[0]}</span>
                 </li>
-
-
 
                 {result.seoRecommendations.slice(1).map((r: string, i: number) => (
                   <li key={i} className="flex items-start gap-2">
@@ -451,9 +491,6 @@ export default function Home() {
             </div>
           )}
 
-
-
-          {/* Local SEO */}
           {result.localSeo && result.localSeo.isLikelyLocalBusiness && (
             <div className="border rounded-lg p-4 bg-orange-50 border-orange-200">
               <h3 className="font-semibold mb-3">📍 Local SEO (লোকাল বিজনেসের জন্য)</h3>
@@ -480,8 +517,6 @@ export default function Home() {
                 </div>
               </div>
 
-
-
               {result.localSeo.suggestions.length > 0 && (
                 <ul className="space-y-1 text-sm border-t border-orange-200 pt-3">
                   <li className="flex items-start gap-2">
@@ -499,9 +534,6 @@ export default function Home() {
             </div>
           )}
 
-
-
-          {/* আনলক বাটন */}
           {!unlocked && (
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
               <p className="text-sm text-gray-700 mb-3">
@@ -516,8 +548,6 @@ export default function Home() {
             </div>
           )}
 
-
-
           {unlocked && result.generatedSchemaCode && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-2">
@@ -526,8 +556,6 @@ export default function Home() {
               <p className="text-xs text-gray-500 mb-4">
                 নিচের কোডগুলো কপি করে আপনার ওয়েবসাইটের {"<head>"} ট্যাগের ভেতরে পেস্ট করুন।
               </p>
-
-
 
               <div className="space-y-4">
                 {Object.entries(result.generatedSchemaCode).map(
@@ -551,8 +579,6 @@ export default function Home() {
               </div>
             </div>
           )}
-
-
 
           {unlocked && (
             <div className="text-center">
