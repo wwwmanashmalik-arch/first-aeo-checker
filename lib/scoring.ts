@@ -8,6 +8,8 @@ import { checkLocalSEO } from "./checks/localSeo";
 import { crawlPage } from "./crawler";
 import { generateSchemaCode } from "./schemaGenerator";
 import { discoverPages } from "./sitemap";
+import { checkAIVisibility } from "./checks/aiVisibility";
+
 
 const WEIGHTS = {
   extractability: 0.25,
@@ -18,6 +20,7 @@ const WEIGHTS = {
   freshness: 0.1,
 };
 
+
 async function analyzeSinglePage(pageUrl: string, robots: any, llms: any) {
   const page = await crawlPage(pageUrl);
   const schema = checkSchema(page.jsonLd);
@@ -26,13 +29,16 @@ async function analyzeSinglePage(pageUrl: string, robots: any, llms: any) {
   const seo = checkSEO(page.html, pageUrl);
   const localSeo = checkLocalSEO(page.html);
 
+
   const botValues = Object.values(robots.botsAllowed);
   const aiCrawlerScore =
     botValues.length > 0
       ? (botValues.filter(Boolean).length / botValues.length) * 100
       : 100;
 
+
   const freshnessScore = page.lastModified ? 100 : 40;
+
 
   const pageScore =
     structure.score * WEIGHTS.extractability +
@@ -42,12 +48,14 @@ async function analyzeSinglePage(pageUrl: string, robots: any, llms: any) {
     (llms.exists ? 100 : 0) * WEIGHTS.llmsTxt +
     freshnessScore * WEIGHTS.freshness;
 
+
   let pageTitle = "";
   try {
     pageTitle = page.$("title").text() || "";
   } catch {
     pageTitle = "";
   }
+
 
   return {
     pageUrl,
@@ -58,14 +66,18 @@ async function analyzeSinglePage(pageUrl: string, robots: any, llms: any) {
   };
 }
 
+
 export async function runFullAnalysis(url: string) {
   const domain = new URL(url).origin;
 
-  const [robots, llms, pagesToScan] = await Promise.all([
+
+  const [robots, llms, pagesToScan, aiVisibility] = await Promise.all([
     checkRobotsTxt(domain),
     checkLlmsTxt(domain),
     discoverPages(domain),
+    checkAIVisibility(url).catch(() => []),
   ]);
+
 
   const pageResults = await Promise.all(
     pagesToScan.map((pageUrl) =>
@@ -73,28 +85,35 @@ export async function runFullAnalysis(url: string) {
     )
   );
 
+
   const validResults = pageResults.filter((r) => r !== null) as NonNullable<
     (typeof pageResults)[number]
   >[];
+
 
   if (validResults.length === 0) {
     throw new Error("কোনো পেজ স্ক্যান করা যায়নি");
   }
 
+
   const avgScore = Math.round(
     validResults.reduce((sum, r) => sum + r.score, 0) / validResults.length
   );
+
 
   const avgSeoScore = Math.round(
     validResults.reduce((sum, r) => sum + r.seoScore, 0) / validResults.length
   );
 
+
   const mainPage = validResults.find((r) => r.pageUrl === url || r.pageUrl === domain) || validResults[0];
+
 
   const allSchemaTypes = ["FAQPage", "Article", "Organization", "HowTo"];
   const missingSchemas = allSchemaTypes.filter(
     (type) => !mainPage.breakdown.schema.foundTypes?.includes(type)
   );
+
 
   const schemaCode = generateSchemaCode({
     url,
@@ -102,12 +121,14 @@ export async function runFullAnalysis(url: string) {
     missingSchemas,
   });
 
+
   const generatedSchemaCode: Record<string, string> = {};
   missingSchemas.forEach((type) => {
     if (schemaCode[type]) {
       generatedSchemaCode[type] = schemaCode[type];
     }
   });
+
 
   return {
     url,
@@ -130,6 +151,7 @@ export async function runFullAnalysis(url: string) {
       seo: mainPage.breakdown.seo,
     },
     localSeo: mainPage.breakdown.localSeo,
+    aiVisibility,
     recommendations: generateRecommendations({
       structure: mainPage.breakdown.structure,
       schema: mainPage.breakdown.schema,
@@ -141,6 +163,7 @@ export async function runFullAnalysis(url: string) {
     generatedSchemaCode,
   };
 }
+
 
 function generateRecommendations(d: any) {
   const recs: string[] = [];

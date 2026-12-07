@@ -10,6 +10,7 @@ import {
   ResponsiveContainer,
 } from "recharts";
 
+
 export default function Home() {
   const [url, setUrl] = useState("");
   const [competitorUrl, setCompetitorUrl] = useState("");
@@ -21,13 +22,16 @@ export default function Home() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [history, setHistory] = useState<any[]>([]);
 
+
   const [pageSpeed, setPageSpeed] = useState<any>(null);
   const [pageSpeedLoading, setPageSpeedLoading] = useState(false);
   const [competitorPageSpeed, setCompetitorPageSpeed] = useState<any>(null);
   const [competitorPageSpeedLoading, setCompetitorPageSpeedLoading] = useState(false);
 
+
   const [businessProfile, setBusinessProfile] = useState<any>(null);
   const [businessProfileLoading, setBusinessProfileLoading] = useState(false);
+
 
   async function handleAnalyze() {
     if (!url) return;
@@ -39,6 +43,7 @@ export default function Home() {
     setPageSpeed(null);
     setCompetitorPageSpeed(null);
     setBusinessProfile(null);
+
 
     try {
       const res = await fetch("/api/analyze", {
@@ -67,6 +72,7 @@ export default function Home() {
     setLoading(false);
   }
 
+
   async function fetchBusinessProfile(targetUrl: string) {
     setBusinessProfileLoading(true);
     try {
@@ -83,12 +89,14 @@ export default function Home() {
     setBusinessProfileLoading(false);
   }
 
+
   async function fetchPageSpeed(targetUrl: string, isCompetitor: boolean) {
     if (isCompetitor) {
       setCompetitorPageSpeedLoading(true);
     } else {
       setPageSpeedLoading(true);
     }
+
 
     try {
       const res = await fetch("/api/pagespeed", {
@@ -97,6 +105,7 @@ export default function Home() {
         body: JSON.stringify({ url: targetUrl }),
       });
       const data = await res.json();
+
 
       if (isCompetitor) {
         setCompetitorPageSpeed(data);
@@ -107,12 +116,14 @@ export default function Home() {
       console.error("Page speed fetch failed", err);
     }
 
+
     if (isCompetitor) {
       setCompetitorPageSpeedLoading(false);
     } else {
       setPageSpeedLoading(false);
     }
   }
+
 
   async function fetchHistory(scannedUrl: string) {
     try {
@@ -133,11 +144,13 @@ export default function Home() {
     }
   }
 
+
   function handleCopy(key: string, code: string) {
     navigator.clipboard.writeText(code);
     setCopiedKey(key);
     setTimeout(() => setCopiedKey(null), 2000);
   }
+
 
   function getScoreColor(score: number) {
     if (score >= 70) return "text-green-600";
@@ -145,11 +158,13 @@ export default function Home() {
     return "text-red-600";
   }
 
+
   function getScoreBg(score: number) {
     if (score >= 70) return "bg-green-50 border-green-200";
     if (score >= 40) return "bg-yellow-50 border-yellow-200";
     return "bg-red-50 border-red-200";
   }
+
 
   return (
     <main className="max-w-2xl mx-auto p-8">
@@ -157,6 +172,7 @@ export default function Home() {
       <p className="text-gray-600 mb-6">
         আপনার ওয়েবসাইট AI answer engine (ChatGPT, Perplexity, Gemini) এ cite হবে কিনা এবং Google সার্চে র‍্যাংক করার মতো যোগ্য কিনা চেক করুন।
       </p>
+
 
       <div className="flex gap-2">
         <input
@@ -173,6 +189,7 @@ export default function Home() {
           {loading ? "চেক হচ্ছে..." : "Analyze"}
         </button>
       </div>
+
 
       <div className="mt-3">
         {!showCompetitorInput ? (
@@ -203,7 +220,9 @@ export default function Home() {
         )}
       </div>
 
+
       {error && <p className="text-red-600 mt-4">{error}</p>}
+
 
       {result && (
         <div className="mt-6 space-y-4">
@@ -212,6 +231,7 @@ export default function Home() {
               ⚠️ {result.competitorError}
             </p>
           )}
+
 
           {result.competitor && (
             <div className="border-2 border-purple-300 rounded-lg p-4 bg-purple-50">
@@ -245,6 +265,7 @@ export default function Home() {
                 </div>
               </div>
 
+
               <div className="grid grid-cols-2 gap-4 mt-3 pt-3 border-t border-purple-200">
                 <div className="text-center">
                   <p className="text-xs text-gray-500 mb-1 truncate">আপনার সাইট (স্পিড)</p>
@@ -272,6 +293,7 @@ export default function Home() {
                 </div>
               </div>
 
+
               <div className="mt-3 text-center text-sm">
                 {result.finalScore > result.competitor.finalScore ? (
                   <p className="text-green-700 font-medium">
@@ -287,6 +309,7 @@ export default function Home() {
               </div>
             </div>
           )}
+
 
           <div className="grid grid-cols-3 gap-3">
             <div className={`border rounded-lg p-3 text-center ${getScoreBg(result.finalScore)}`}>
@@ -323,8 +346,10 @@ export default function Home() {
             </div>
           </div>
 
+
           <div className="border rounded-lg p-4 bg-sky-50 border-sky-200">
             <h3 className="font-semibold mb-3">⚡ Page Speed ও Core Web Vitals</h3>
+
 
             {pageSpeedLoading && (
               <p className="text-sm text-gray-600">
@@ -332,11 +357,13 @@ export default function Home() {
               </p>
             )}
 
+
             {!pageSpeedLoading && pageSpeed && pageSpeed.error && (
               <p className="text-sm text-red-600">
                 স্পিড টেস্ট সম্পন্ন করা যায়নি। কারণ: {pageSpeed.error}
               </p>
             )}
+
 
             {!pageSpeedLoading && pageSpeed && !pageSpeed.error && (
               <>
@@ -363,6 +390,7 @@ export default function Home() {
                   </div>
                 </div>
 
+
                 {pageSpeed.opportunities.length > 0 && (
                   <ul className="space-y-1 text-sm border-t border-sky-200 pt-3">
                     <li className="flex items-start gap-2">
@@ -381,8 +409,10 @@ export default function Home() {
             )}
           </div>
 
+
           <div className="border rounded-lg p-4 bg-teal-50 border-teal-200">
             <h3 className="font-semibold mb-3">📍 Google Business Profile</h3>
+
 
             {businessProfileLoading && (
               <p className="text-sm text-gray-600">
@@ -390,12 +420,14 @@ export default function Home() {
               </p>
             )}
 
+
             {!businessProfileLoading && businessProfile && !businessProfile.found && (
               <p className="text-sm text-red-600">
                 {businessProfile.suggestions?.[0] ||
                   "Google Business Profile খুঁজে পাওয়া যায়নি।"}
               </p>
             )}
+
 
             {!businessProfileLoading && businessProfile && businessProfile.found && (
               <>
@@ -412,6 +444,7 @@ export default function Home() {
                     </p>
                   </div>
                 </div>
+
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center text-xs mb-3">
                   <div className="bg-white rounded p-2 border">
@@ -438,6 +471,7 @@ export default function Home() {
                   </div>
                 </div>
 
+
                 {businessProfile.suggestions?.length > 0 && (
                   <ul className="space-y-1 text-sm border-t border-teal-200 pt-3">
                     <li className="flex items-start gap-2">
@@ -455,6 +489,49 @@ export default function Home() {
               </>
             )}
           </div>
+
+
+          {result.aiVisibility && result.aiVisibility.length > 0 && (
+            <div className="border rounded-lg p-4 bg-indigo-50 border-indigo-200">
+              <h3 className="font-semibold mb-3">🤖 AI Brand Visibility</h3>
+              <p className="text-xs text-gray-500 mb-3">
+                AI (Gemini)-কে সরাসরি প্রশ্ন করে দেখা হয়েছে আপনার ব্র্যান্ডের নাম উত্তরে আসে কিনা।
+              </p>
+
+
+              {result.aiVisibility[0]?.error ? (
+                <p className="text-sm text-red-600">
+                  AI চেক করা যায়নি। কারণ: {result.aiVisibility[0].error}
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {result.aiVisibility.map((item: any, i: number) => {
+                    const isLockedItem = i > 0 && !unlocked;
+                    return (
+                      <div key={i} className="bg-white rounded p-3 border text-sm">
+                        <div className="flex items-start justify-between gap-2 mb-1">
+                          <p className="font-medium text-xs text-gray-500">
+                            প্রশ্ন: {item.question}
+                          </p>
+                          <span className="text-xs font-bold whitespace-nowrap">
+                            {item.mentioned ? "✅ উল্লেখ আছে" : "❌ উল্লেখ নেই"}
+                          </span>
+                        </div>
+                        <p
+                          className={`text-xs text-gray-700 ${
+                            isLockedItem ? "blur-sm select-none" : ""
+                          }`}
+                        >
+                          {isLockedItem ? "🔒 আনলক করে উত্তর দেখুন" : item.aiAnswer}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
 
           {result.pageBreakdown && result.pageBreakdown.length > 1 && (
             <div className="border rounded-lg p-4">
@@ -485,6 +562,7 @@ export default function Home() {
             </div>
           )}
 
+
           {history.length > 1 && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-3">📈 স্কোর ট্রেন্ড (সময়ের সাথে)</h3>
@@ -506,11 +584,13 @@ export default function Home() {
             </div>
           )}
 
+
           {history.length === 1 && (
             <div className="border rounded-lg p-4 bg-gray-50 text-center text-sm text-gray-600">
               📈 এটা এই URL-এর প্রথম স্ক্যান। আবার কয়েকদিন পর স্ক্যান করলে এখানে ট্রেন্ড গ্রাফ দেখা যাবে।
             </div>
           )}
+
 
           <div className="border rounded-lg p-4">
             <h3 className="font-semibold mb-3">📊 বিভাগভিত্তিক স্কোর (হোমপেজ)</h3>
@@ -542,8 +622,10 @@ export default function Home() {
             </div>
           </div>
 
+
           <div className="border rounded-lg p-4">
             <h3 className="font-semibold mb-3">📋 AEO সাজেশন</h3>
+
 
             {result.recommendations.length === 0 ? (
               <p>দারুণ! কোনো সমস্যা পাওয়া যায়নি।</p>
@@ -553,6 +635,7 @@ export default function Home() {
                   <span>✅</span>
                   <span>{result.recommendations[0]}</span>
                 </li>
+
 
                 {result.recommendations.slice(1).map((r: string, i: number) => (
                   <li key={i} className="flex items-start gap-2">
@@ -566,6 +649,7 @@ export default function Home() {
             )}
           </div>
 
+
           {result.seoRecommendations && result.seoRecommendations.length > 0 && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-3">🔎 SEO সাজেশন</h3>
@@ -574,6 +658,7 @@ export default function Home() {
                   <span>✅</span>
                   <span>{result.seoRecommendations[0]}</span>
                 </li>
+
 
                 {result.seoRecommendations.slice(1).map((r: string, i: number) => (
                   <li key={i} className="flex items-start gap-2">
@@ -586,6 +671,7 @@ export default function Home() {
               </ul>
             </div>
           )}
+
 
           {result.localSeo && result.localSeo.isLikelyLocalBusiness && (
             <div className="border rounded-lg p-4 bg-orange-50 border-orange-200">
@@ -613,6 +699,7 @@ export default function Home() {
                 </div>
               </div>
 
+
               {result.localSeo.suggestions.length > 0 && (
                 <ul className="space-y-1 text-sm border-t border-orange-200 pt-3">
                   <li className="flex items-start gap-2">
@@ -630,10 +717,11 @@ export default function Home() {
             </div>
           )}
 
+
           {!unlocked && (
             <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
               <p className="text-sm text-gray-700 mb-3">
-                🔒 বাকি সব AEO + SEO + Speed + Local SEO + Google Business সাজেশন এবং রেডি Schema কোড লক করা আছে
+                🔒 বাকি সব AEO + SEO + Speed + Local SEO + Google Business + AI Visibility সাজেশন এবং রেডি Schema কোড লক করা আছে
               </p>
               <button
                 onClick={() => setUnlocked(true)}
@@ -644,6 +732,7 @@ export default function Home() {
             </div>
           )}
 
+
           {unlocked && result.generatedSchemaCode && (
             <div className="border rounded-lg p-4">
               <h3 className="font-semibold mb-2">
@@ -652,6 +741,7 @@ export default function Home() {
               <p className="text-xs text-gray-500 mb-4">
                 নিচের কোডগুলো কপি করে আপনার ওয়েবসাইটের {"<head>"} ট্যাগের ভেতরে পেস্ট করুন।
               </p>
+
 
               <div className="space-y-4">
                 {Object.entries(result.generatedSchemaCode).map(
@@ -675,6 +765,7 @@ export default function Home() {
               </div>
             </div>
           )}
+
 
           {unlocked && (
             <div className="text-center">
